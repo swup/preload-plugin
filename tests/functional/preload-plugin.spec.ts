@@ -378,6 +378,27 @@ test.describe('page:load args', () => {
 		expect(methods).toEqual(['GET', 'POST']);
 	});
 
+	test('does not wait for a preload when the page is already cached', async ({ page }) => {
+		let requestCount = 0;
+		await page.route('**/page-2.html', async (route) => {
+			requestCount++;
+			await sleep(5000);
+			await route.continue();
+		});
+
+		await page.evaluate(() => {
+			window._swup.preload!('/page-2.html');
+		});
+		await expect.poll(() => requestCount).toBe(1);
+		await page.evaluate(() => {
+			const html = '<title>Page 2</title><div id="swup"><h1>Cached page</h1></div>';
+			window._swup.cache.set('/page-2.html', { url: '/page-2.html', html });
+		});
+		await clickOnLink(page, '/page-2.html');
+
+		await expect(page.locator('h1')).toHaveText('Cached page', { timeout: 2000 });
+	});
+
 	test('does not wait for a preload that is still queued', async ({ page }) => {
 		let slowRequests = 0;
 		await page.route('**/slow-*.html', () => void slowRequests++);

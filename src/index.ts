@@ -172,6 +172,7 @@ export default class SwupPreloadPlugin extends Plugin {
 		this.swup.preloadLinks = undefined;
 
 		this.preloadPromises.clear();
+		this.runningPreloads.clear();
 
 		this.mouseEnterDelegate?.destroy();
 		this.touchStartDelegate?.destroy();
@@ -187,9 +188,10 @@ export default class SwupPreloadPlugin extends Plugin {
 		const { url } = visit.to;
 
 		// Form submissions and visits that skip the cache need their own request
-		const needsRequest = args.options.method === 'POST' || !visit.cache.read;
-		// Only reuse a preload that has started: the queue can take a while
-		const canReuse = !needsRequest && this.runningPreloads.has(url);
+		const needsRequest = args.options.method?.toUpperCase() === 'POST' || !visit.cache.read;
+		// Only wait for a preload that has started, and only if the page isn't in the cache yet
+		const canReuse =
+			!needsRequest && this.runningPreloads.has(url) && !this.swup.cache.has(url);
 		const preloadPromise = canReuse ? this.preloadPromises.get(url) : undefined;
 
 		// A preload can fail and end up with no page to reuse
