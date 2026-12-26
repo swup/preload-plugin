@@ -324,6 +324,52 @@ test.describe('page:load args', () => {
 		expect(pageArgs.cache).toBe(false);
 	});
 
+	test('reuses an in-flight preload when clicking a hovered link', async ({ page, isMobile }) => {
+		test.skip(isMobile, 'hover is not supported on mobile');
+
+		let requestCount = 0;
+		await page.route('**/page-2.html', async (route) => {
+			requestCount++;
+			await sleep(500);
+			await route.continue();
+		});
+
+		await page.hover('a[href$="/page-2.html"]');
+		await expect.poll(() => requestCount).toBe(1);
+		await clickOnLink(page, '/page-2.html');
+
+		await expect(page.locator('h1')).toHaveText('Page 2', { timeout: 5000 });
+		expect(requestCount).toBe(1);
+	});
+
+	test('does not reuse an in-flight preload when submitting data', async ({ page }) => {
+		const methods: string[] = [];
+		await page.route('**/page-2.html', async (route) => {
+			const method = route.request().method();
+			methods.push(method);
+			await sleep(500);
+			await (method === 'POST'
+				? route.fulfill({
+						contentType: 'text/html',
+						body: '<main id="swup"><h1>Submitted</h1></main>'
+					})
+				: route.continue());
+		});
+
+		await page.evaluate(() => void window._swup.preload!('/page-2.html'));
+		await expect.poll(() => methods).toEqual(['GET']);
+		await page.evaluate(() =>
+			window._swup.navigate('/page-2.html', {
+				method: 'POST',
+				body: 'message=hello',
+				cache: { read: false, write: true }
+			})
+		);
+
+		await expect(page.locator('h1')).toHaveText('Submitted', { timeout: 5000 });
+		expect(methods).toEqual(['GET', 'POST']);
+	});
+
 	test('recovers when a reused in-flight preload fails', async ({ page }) => {
 		let requestCount = 0;
 		let releasePreload!: () => void;

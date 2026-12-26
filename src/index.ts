@@ -184,7 +184,8 @@ export default class SwupPreloadPlugin extends Plugin {
 	protected onPageLoad: HookDefaultHandler<'page:load'> = async (visit, args, defaultHandler) => {
 		const { url } = visit.to;
 
-		const preloadPromise = url ? this.preloadPromises.get(url) : undefined;
+		// Visits that skip the cache, like form submissions, need their own request
+		const preloadPromise = url && visit.cache.read ? this.preloadPromises.get(url) : undefined;
 
 		// A preload can fail and end up with no page to reuse
 		const page = (await preloadPromise?.catch(() => undefined)) ?? null;
@@ -290,14 +291,17 @@ export default class SwupPreloadPlugin extends Plugin {
 		// Return if no url passed in
 		if (!url) return;
 
+		// Visits look up preloads by relative url
+		const { url: key } = Location.fromUrl(url);
+
 		// Already in cache? Return the data from the cache
 		if (this.swup.cache.has(url)) {
 			return this.swup.cache.get(url);
 		}
 
 		// Already preloading? Return the existing promise
-		if (this.preloadPromises.has(url)) {
-			return this.preloadPromises.get(url);
+		if (this.preloadPromises.has(key)) {
+			return this.preloadPromises.get(key);
 		}
 
 		// Should we preload?
@@ -314,12 +318,12 @@ export default class SwupPreloadPlugin extends Plugin {
 					.then((page) => resolve(page))
 					.finally(() => {
 						this.queue.next();
-						this.preloadPromises.delete(url);
+						this.preloadPromises.delete(key);
 					});
 			}, priority);
 		});
 
-		this.preloadPromises.set(url, queuedPromise);
+		this.preloadPromises.set(key, queuedPromise);
 
 		return queuedPromise;
 	}
