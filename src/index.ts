@@ -97,6 +97,8 @@ export default class SwupPreloadPlugin extends Plugin {
 	protected queue: Queue;
 	protected preloadObserver?: Observer;
 	protected preloadPromises = new Map<string, Promise<PageData | void>>();
+	/** Urls of preloads that have left the queue and are being fetched */
+	protected runningPreloads = new Set<string>();
 
 	protected mouseEnterDelegate?: DelegateEventUnsubscribe;
 	protected touchStartDelegate?: DelegateEventUnsubscribe;
@@ -170,6 +172,7 @@ export default class SwupPreloadPlugin extends Plugin {
 		this.swup.preloadLinks = undefined;
 
 		this.preloadPromises.clear();
+		this.runningPreloads.clear();
 
 		this.mouseEnterDelegate?.destroy();
 		this.touchStartDelegate?.destroy();
@@ -184,7 +187,12 @@ export default class SwupPreloadPlugin extends Plugin {
 	protected onPageLoad: HookDefaultHandler<'page:load'> = async (visit, args, defaultHandler) => {
 		const { url } = visit.to;
 
-		const preloadPromise = url ? this.preloadPromises.get(url) : undefined;
+		// Form submissions and visits that skip the cache need their own request
+		const needsRequest = args.options.method?.toUpperCase() === 'POST' || !visit.cache.read;
+		// Only wait for a preload that has started, and only if the page isn't in the cache yet
+		const canReuse =
+			!needsRequest && this.runningPreloads.has(url) && !this.swup.cache.has(url);
+		const preloadPromise = canReuse ? this.preloadPromises.get(url) : undefined;
 
 		// A preload can fail and end up with no page to reuse
 		const page = (await preloadPromise?.catch(() => undefined)) ?? null;
@@ -265,7 +273,7 @@ export default class SwupPreloadPlugin extends Plugin {
 		input: string | string[] | AnchorElement | AnchorElement[],
 		options: PreloadOptions = {}
 	): Promise<PageData | (PageData | void)[] | void> {
-		let url: string;
+		let href: string;
 		let el: AnchorElement | undefined;
 		const priority = options.priority ?? false;
 
@@ -276,11 +284,11 @@ export default class SwupPreloadPlugin extends Plugin {
 		// Allow passing in an anchor element
 		else if (isAnchorElement(input)) {
 			el = input;
-			({ href: url } = Location.fromElement(input));
+			({ href } = Location.fromElement(input));
 		}
 		// Allow passing in a url
 		else if (typeof input === 'string') {
-			url = input;
+			href = input;
 		}
 		// Disallow other types
 		else {
@@ -288,7 +296,9 @@ export default class SwupPreloadPlugin extends Plugin {
 		}
 
 		// Return if no url passed in
-		if (!url) return;
+		if (!href) return;
+
+		const { url } = Location.fromUrl(href);
 
 		// Already in cache? Return the data from the cache
 		if (this.swup.cache.has(url)) {
@@ -301,7 +311,7 @@ export default class SwupPreloadPlugin extends Plugin {
 		}
 
 		// Should we preload?
-		if (!this.shouldPreload(url, { el })) {
+		if (!this.shouldPreload(href, { el })) {
 			return;
 		}
 
@@ -309,12 +319,14 @@ export default class SwupPreloadPlugin extends Plugin {
 		// The actual preload will happen when a spot in the queue is available
 		const queuedPromise = new Promise<PageData | void>((resolve) => {
 			this.queue.add(() => {
+				this.runningPreloads.add(url);
 				this.performPreload(url)
 					.catch(() => {})
 					.then((page) => resolve(page))
 					.finally(() => {
 						this.queue.next();
 						this.preloadPromises.delete(url);
+						this.runningPreloads.delete(url);
 					});
 			}, priority);
 		});

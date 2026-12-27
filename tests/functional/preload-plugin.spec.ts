@@ -324,6 +324,95 @@ test.describe('page:load args', () => {
 		expect(pageArgs.cache).toBe(false);
 	});
 
+	test('reuses an in-flight preload when clicking a hovered link', async ({ page, isMobile }) => {
+		test.skip(isMobile, 'test hover on desktop only');
+
+		let requestCount = 0;
+		await page.route('**/page-2.html', async (route) => {
+			requestCount++;
+			await sleep(500);
+			await route.continue();
+		});
+
+		await page.hover('a[href$="/page-2.html"]');
+		await expect.poll(() => requestCount).toBe(1);
+		await clickOnLink(page, '/page-2.html');
+
+		await expect(page.locator('h1')).toHaveText('Page 2', { timeout: 5000 });
+		expect(requestCount).toBe(1);
+	});
+
+	test('ignores an in-flight preload when the visit skips the cache', async ({ page }) => {
+		let requestCount = 0;
+		await page.route('**/page-2.html', async (route) => {
+			requestCount++;
+			await sleep(500);
+			await route.continue();
+		});
+
+		await page.evaluate(() => {
+			window._swup.preload!('/page-2.html');
+		});
+		await expect.poll(() => requestCount).toBe(1);
+		await navigateWithSwup(page, '/page-2.html', { cache: { read: false } });
+
+		await expect(page.locator('h1')).toHaveText('Page 2', { timeout: 5000 });
+		expect(requestCount).toBe(2);
+	});
+
+	test('ignores an in-flight preload when submitting data', async ({ page }) => {
+		const methods: string[] = [];
+		await page.route('**/page-2.html', async (route) => {
+			methods.push(route.request().method());
+			await sleep(500);
+			await route.fulfill({ path: 'tests/fixtures/page-2.html' });
+		});
+
+		await page.evaluate(() => {
+			window._swup.preload!('/page-2.html');
+		});
+		await expect.poll(() => methods).toEqual(['GET']);
+		await navigateWithSwup(page, '/page-2.html', { method: 'POST', body: 'a=b' });
+
+		await expect(page.locator('h1')).toHaveText('Page 2', { timeout: 5000 });
+		expect(methods).toEqual(['GET', 'POST']);
+	});
+
+	test('does not wait for a preload when the page is already cached', async ({ page }) => {
+		let requestCount = 0;
+		await page.route('**/page-2.html', async (route) => {
+			requestCount++;
+			await sleep(5000);
+			await route.continue();
+		});
+
+		await page.evaluate(() => {
+			window._swup.preload!('/page-2.html');
+		});
+		await expect.poll(() => requestCount).toBe(1);
+		await page.evaluate(() => {
+			const html = '<title>Page 2</title><div id="swup"><h1>Cached page</h1></div>';
+			window._swup.cache.set('/page-2.html', { url: '/page-2.html', html });
+		});
+		await clickOnLink(page, '/page-2.html');
+
+		await expect(page.locator('h1')).toHaveText('Cached page', { timeout: 2000 });
+	});
+
+	test('does not wait for a preload that is still queued', async ({ page }) => {
+		let slowRequests = 0;
+		await page.route('**/slow-*.html', () => void slowRequests++);
+
+		await page.evaluate(() => {
+			const slow = [1, 2, 3, 4, 5].map((n) => `/slow-${n}.html`);
+			window._swup.preload!([...slow, '/page-2.html']);
+		});
+		await expect.poll(() => slowRequests).toBe(5);
+		await clickOnLink(page, '/page-2.html');
+
+		await expect(page.locator('h1')).toHaveText('Page 2');
+	});
+
 	test('recovers when a reused in-flight preload fails', async ({ page }) => {
 		let requestCount = 0;
 		let releasePreload!: () => void;
