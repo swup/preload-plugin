@@ -435,9 +435,13 @@ export default class SwupPreloadPlugin extends Plugin {
 
 	/**
 	 * Perform the actual preload fetch and trigger the preload hook.
+	 * Skip both if the page was cached while queued.
 	 */
 	protected async performPreload(href: string): Promise<PageData> {
 		const { url } = Location.fromUrl(href);
+
+		const cachedPage = this.swup.cache.get(url);
+		if (cachedPage) return cachedPage;
 
 		// Create temporary visit object for page:preload hook
 		// @ts-expect-error: createVisit is currently private, need to make this semi-public somehow
