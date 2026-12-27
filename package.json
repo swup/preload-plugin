@@ -26,6 +26,7 @@
     "format": "swup package:format",
     "prepublishOnly": "npm run build",
     "test": "npm run test:unit && npm run test:e2e",
+    "test:types": "tsc -p tests",
     "test:unit": "vitest run --config ./tests/config/vitest.config.ts",
     "test:unit:watch": "vitest --config ./tests/config/vitest.config.ts",
     "test:e2e": "npx playwright test --config ./tests/config/playwright.config.ts",
@@ -64,6 +65,7 @@
     "jsdom": "^24.0.0",
     "network-information-types": "^0.1.1",
     "serve": "^14.2.1",
+    "typescript": "^5.9.3",
     "vitest": "^3.2.4"
   },
   "peerDependencies": {

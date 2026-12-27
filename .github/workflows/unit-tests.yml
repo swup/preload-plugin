@@ -24,5 +24,8 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+      - name: Check types
+        run: npm run test:types
+
       - name: Run tests
         run: npm run test:unit
