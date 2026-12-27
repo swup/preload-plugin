@@ -14,6 +14,7 @@ A [swup](https://swup.js.org) plugin for preloading pages and faster navigation.
 - Hovering a link on pointer devices will preload that link's URL, speeding up load time by a few 100ms. To save server resources, the number of simultaneous preload requests is limited to 5 by default.
 - Touch devices will instead preload links at the start of touch events, giving a ~80ms speed-up
 - Optionally preload links as they become visible in the viewport
+- Stylesheets in the `<head>` of preloaded pages are prefetched using native `<link rel="prefetch">` hints
 
 ## Installation
 
@@ -140,6 +141,14 @@ Type: `Boolean`, Default: `true`
 
 Preload the initial page to allow instant back-button navigation after having navigated away from
 it. Disable this if it causes issues or doesn't make sense in your specific scenario.
+
+### preloadStylesheets
+
+Type: `Boolean`, Default: `true`
+
+Prefetch the stylesheets in the `<head>` of preloaded pages using native `rel="prefetch"` hints.
+Stylesheets that are already prefetched are skipped. Disable this if prefetching stylesheets causes
+unwanted requests.
 
 ## Methods on the swup instance
 

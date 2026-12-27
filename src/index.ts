@@ -15,6 +15,7 @@ import {
 } from './util.js';
 import createQueue, { Queue } from './queue.js';
 import createObserver, { Observer } from './observer.js';
+import { prefetchStylesheets } from './stylesheets.js';
 
 declare module 'swup' {
 	export interface Swup {
@@ -58,6 +59,8 @@ export type PluginOptions = {
 	throttle: number;
 	/** Preload the initial page to allow instant back-button navigation. */
 	preloadInitialPage: boolean;
+	/** Prefetch the stylesheets of preloaded pages using native prefetch hints. */
+	preloadStylesheets: boolean;
 	/** Preload links when they are hovered, touched or focused. */
 	preloadHoveredLinks: boolean;
 	/** Preload links when they enter the viewport. */
@@ -82,6 +85,7 @@ export default class SwupPreloadPlugin extends Plugin {
 	defaults: PluginOptions = {
 		throttle: 5,
 		preloadInitialPage: true,
+		preloadStylesheets: true,
 		preloadHoveredLinks: true,
 		preloadVisibleLinks: {
 			enabled: false,
@@ -99,6 +103,8 @@ export default class SwupPreloadPlugin extends Plugin {
 	protected preloadPromises = new Map<string, Promise<PageData | void>>();
 	/** Urls of preloads that have left the queue and are being fetched */
 	protected runningPreloads = new Set<string>();
+	/** Stylesheet URLs for which prefetch hints have already been added */
+	protected prefetchedStylesheets = new Set<string>();
 
 	protected mouseEnterDelegate?: DelegateEventUnsubscribe;
 	protected touchStartDelegate?: DelegateEventUnsubscribe;
@@ -173,6 +179,7 @@ export default class SwupPreloadPlugin extends Plugin {
 
 		this.preloadPromises.clear();
 		this.runningPreloads.clear();
+		this.prefetchedStylesheets.clear();
 
 		this.mouseEnterDelegate?.destroy();
 		this.touchStartDelegate?.destroy();
@@ -453,6 +460,11 @@ export default class SwupPreloadPlugin extends Plugin {
 				return args.page;
 			}
 		);
+
+		// Prefetch stylesheets referenced by the preloaded page
+		if (this.options.preloadStylesheets && page?.html) {
+			prefetchStylesheets(page.html, page.url, this.prefetchedStylesheets);
+		}
 		return page;
 	}
 }
