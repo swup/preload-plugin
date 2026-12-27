@@ -78,10 +78,15 @@ export async function scrollTo(page: Page, y: number | string) {
 	}, y);
 }
 
+/** Options passed to `page.evaluate()` must be serializable: no `FormData` body */
+type SerializableNavigateOptions = Omit<NonNullable<Parameters<Swup['navigate']>[1]>, 'body'> & {
+	body?: string;
+};
+
 export async function navigateWithSwup(
 	page: Page,
 	url: string,
-	options?: Parameters<Swup['navigate']>[1]
+	options?: SerializableNavigateOptions
 ) {
 	await page.evaluate(
 		({ url, options }) => window._swup.navigate(url, options),

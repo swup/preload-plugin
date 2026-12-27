@@ -42,8 +42,8 @@ test.describe('instance methods', () => {
 		});
 		expect(result).toHaveProperty('url');
 		expect(result).toHaveProperty('html');
-		expect(typeof result.url).toBe('string');
-		expect(typeof result.html).toBe('string');
+		expect(typeof result?.url).toBe('string');
+		expect(typeof result?.html).toBe('string');
 	});
 	test('returns the preload promise if currently preloading', async ({ page }) => {
 		const result = await page.evaluate(async () => {
@@ -53,8 +53,8 @@ test.describe('instance methods', () => {
 		});
 		expect(result).toHaveProperty('url');
 		expect(result).toHaveProperty('html');
-		expect(typeof result.url).toBe('string');
-		expect(typeof result.html).toBe('string');
+		expect(typeof result?.url).toBe('string');
+		expect(typeof result?.html).toBe('string');
 	});
 });
 

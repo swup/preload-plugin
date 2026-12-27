@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["../src", "."],
+  "exclude": ["fixtures", "results"],
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDirs": ["../src", "."],
+    "types": ["node", "../node_modules/network-information-types"]
+  }
+}
