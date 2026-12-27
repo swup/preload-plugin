@@ -16,6 +16,25 @@ export function sleep(timeout = 0): Promise<void> {
 	return new Promise((resolve) => setTimeout(() => resolve(undefined), timeout));
 }
 
+/**
+ * Fill up the preload queue with requests that hang until `release()`.
+ * Any preload started afterwards waits in the queue.
+ */
+export async function fillPreloadQueue(page: Page, { throttle = 5 } = {}) {
+	const pending: (() => Promise<void>)[] = [];
+	await page.route('**/hanging-*.html', (route) => {
+		pending.push(() => route.fulfill({ body: '' }));
+	});
+
+	await page.evaluate((throttle) => {
+		const urls = Array.from({ length: throttle }, (_, i) => `/hanging-${i + 1}.html`);
+		window._swup.preload!(urls);
+	}, throttle);
+	await expect.poll(() => pending.length).toBe(throttle);
+
+	return { release: () => Promise.all(pending.map((fulfill) => fulfill())) };
+}
+
 function documentOrigin(page: Page) {
 	return page.evaluate(() => Math.floor(window.performance.timeOrigin));
 }
@@ -59,10 +78,15 @@ export async function scrollTo(page: Page, y: number | string) {
 	}, y);
 }
 
+/** Options passed to `page.evaluate()` must be serializable: no `FormData` body */
+type SerializableNavigateOptions = Omit<NonNullable<Parameters<Swup['navigate']>[1]>, 'body'> & {
+	body?: string;
+};
+
 export async function navigateWithSwup(
 	page: Page,
 	url: string,
-	options?: Parameters<Swup['navigate']>[1]
+	options?: SerializableNavigateOptions
 ) {
 	await page.evaluate(
 		({ url, options }) => window._swup.navigate(url, options),

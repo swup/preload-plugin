@@ -5,6 +5,7 @@ import {
 	clickOnLink,
 	waitForSwup,
 	navigateWithSwup,
+	fillPreloadQueue,
 	expectNoPageReload,
 	expectSwupToHaveCacheEntry,
 	expectSwupNotToHaveCacheEntry,
@@ -41,8 +42,8 @@ test.describe('instance methods', () => {
 		});
 		expect(result).toHaveProperty('url');
 		expect(result).toHaveProperty('html');
-		expect(typeof result.url).toBe('string');
-		expect(typeof result.html).toBe('string');
+		expect(typeof result?.url).toBe('string');
+		expect(typeof result?.html).toBe('string');
 	});
 	test('returns the preload promise if currently preloading', async ({ page }) => {
 		const result = await page.evaluate(async () => {
@@ -52,8 +53,8 @@ test.describe('instance methods', () => {
 		});
 		expect(result).toHaveProperty('url');
 		expect(result).toHaveProperty('html');
-		expect(typeof result.url).toBe('string');
-		expect(typeof result.html).toBe('string');
+		expect(typeof result?.url).toBe('string');
+		expect(typeof result?.html).toBe('string');
 	});
 });
 
@@ -400,17 +401,36 @@ test.describe('page:load args', () => {
 	});
 
 	test('does not wait for a preload that is still queued', async ({ page }) => {
-		let slowRequests = 0;
-		await page.route('**/slow-*.html', () => void slowRequests++);
-
+		await fillPreloadQueue(page);
 		await page.evaluate(() => {
-			const slow = [1, 2, 3, 4, 5].map((n) => `/slow-${n}.html`);
-			window._swup.preload!([...slow, '/page-2.html']);
+			window._swup.preload!('/page-2.html');
 		});
-		await expect.poll(() => slowRequests).toBe(5);
 		await clickOnLink(page, '/page-2.html');
 
 		await expect(page.locator('h1')).toHaveText('Page 2');
+	});
+
+	test('skips a queued preload when the page was cached in the meantime', async ({ page }) => {
+		let requestCount = 0;
+		await page.route('**/page-2.html', async (route) => {
+			requestCount++;
+			await route.continue();
+		});
+
+		const queue = await fillPreloadQueue(page);
+		await page.evaluate(() => {
+			window._swup.preload!('/page-2.html');
+			const html = '<title>Page 2</title><div id="swup"><h1>Cached page</h1></div>';
+			window._swup.cache.set('/page-2.html', { url: '/page-2.html', html });
+		});
+		await queue.release();
+
+		const html = await page.evaluate(async () => {
+			const page = await window._swup.preload!('/page-2.html');
+			return page?.html;
+		});
+		expect(html).toContain('Cached page');
+		expect(requestCount).toBe(0);
 	});
 
 	test('recovers when a reused in-flight preload fails', async ({ page }) => {

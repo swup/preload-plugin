@@ -320,7 +320,7 @@ export default class SwupPreloadPlugin extends Plugin {
 		const queuedPromise = new Promise<PageData | void>((resolve) => {
 			this.queue.add(() => {
 				this.runningPreloads.add(url);
-				this.performPreload(url)
+				this.runQueuedPreload(url)
 					.catch(() => {})
 					.then((page) => resolve(page))
 					.finally(() => {
@@ -434,10 +434,14 @@ export default class SwupPreloadPlugin extends Plugin {
 	}
 
 	/**
-	 * Perform the actual preload fetch and trigger the preload hook.
+	 * Run a preload once the queue has a free slot: return the cached page,
+	 * or fetch it and trigger the preload hook.
 	 */
-	protected async performPreload(href: string): Promise<PageData> {
+	protected async runQueuedPreload(href: string): Promise<PageData> {
 		const { url } = Location.fromUrl(href);
+
+		const cachedPage = this.swup.cache.get(url);
+		if (cachedPage) return cachedPage;
 
 		// Create temporary visit object for page:preload hook
 		// @ts-expect-error: createVisit is currently private, need to make this semi-public somehow
